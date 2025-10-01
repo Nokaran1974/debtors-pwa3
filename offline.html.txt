@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="th">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ออฟไลน์อยู่</title>
+<style>
+  body{margin:0;display:grid;place-items:center;min-height:100vh;background:#0f172a;color:#e5e7eb;font-family:system-ui,-apple-system,Segoe UI,Roboto,Inter}
+  .box{max-width:520px;padding:24px;border:1px solid #1f2937;border-radius:12px;background:#111827}
+  h1{margin:0 0 8px;font-size:1.2rem}
+  p{margin:6px 0;color:#94a3b8}
+  a{color:#22c55e}
+</style>
+<div class="box">
+  <h1>คุณยังออฟไลน์อยู่</h1>
+  <p>หากเพิ่งติดตั้งแอป ให้เชื่อมต่ออินเทอร์เน็ตและเปิดแอปอีกครั้งเพื่อดาวน์โหลดไฟล์สำหรับใช้งานออฟไลน์</p>
+  <p><a href="./">ลองเปิดแอปอีกครั้ง</a></p>
+</div>

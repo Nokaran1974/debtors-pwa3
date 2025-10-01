@@ -1,0 +1,78 @@
+/* eslint-disable no-restricted-globals */
+
+// เปลี่ยนเลขนี้เมื่อแก้โค้ด เพื่อบังคับรีแคชไฟล์
+const CACHE_VERSION = '1.0.0';
+const CACHE_NAME = `debtors-cache-v${CACHE_VERSION}`;
+
+const APP_SHELL = [
+  './',
+  './index.html',
+  './manifest.webmanifest',
+  './service-worker.js',
+  './offline.html',
+  './icons/icon-192.png',
+  './icons/icon-512.png'
+];
+
+// ติดตั้ง: แคชไฟล์หลัก
+self.addEventListener('install', (event) => {
+  event.waitUntil(
+    caches.open(CACHE_NAME).then((cache) => cache.addAll(APP_SHELL))
+  );
+  self.skipWaiting();
+});
+
+// เปิดใช้งาน: ลบแคชเก่าที่ชื่อไม่ตรง
+self.addEventListener('activate', (event) => {
+  event.waitUntil((async () => {
+    const keys = await caches.keys();
+    await Promise.all(keys.map(k => k !== CACHE_NAME ? caches.delete(k) : Promise.resolve()));
+    await self.clients.claim();
+  })());
+});
+
+// กลยุทธ์:
+// - APP_SHELL: cache-first
+// - ไฟล์ origin เดียวกันอื่น ๆ: network-first ตกหล่นไป offline.html
+self.addEventListener('fetch', (event) => {
+  const req = event.request;
+  const url = new URL(req.url);
+  if (req.method !== 'GET') return;
+
+  if (APP_SHELL.some(path => url.pathname.endsWith(path.replace('./','/')) || url.pathname === '/')) {
+    event.respondWith(cacheFirst(req));
+    return;
+  }
+
+  if (url.origin === self.location.origin) {
+    event.respondWith(networkFirst(req));
+    return;
+  }
+});
+
+self.addEventListener('message', (event) => {
+  if (event.data && event.data.type === 'SKIP_WAITING') {
+    self.skipWaiting();
+  }
+});
+
+// Helpers
+async function cacheFirst(req){
+  const cache = await caches.open(CACHE_NAME);
+  const cached = await cache.match(req);
+  if (cached) return cached;
+  const fresh = await fetch(req);
+  cache.put(req, fresh.clone());
+  return fresh;
+}
+async function networkFirst(req){
+  const cache = await caches.open(CACHE_NAME);
+  try{
+    const fresh = await fetch(req);
+    cache.put(req, fresh.clone());
+    return fresh;
+  }catch{
+    const cached = await cache.match(req);
+    return cached || caches.match('./offline.html');
+  }
+}

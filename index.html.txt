@@ -1,0 +1,330 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no" />
+  <title>บันทึกลูกหนี้ (หลายเลข • เลขละ 25 ฟรังค์)</title>
+
+  <!-- PWA essentials -->
+  <link rel="manifest" href="manifest.webmanifest">
+  <meta name="theme-color" content="#0f172a">
+  <!-- iOS PWA -->
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+
+  <style>
+    :root{
+      --bg:#0f172a; --panel:#111827; --muted:#94a3b8; --text:#e5e7eb; --accent:#22c55e; --danger:#ef4444; --border:#1f2937;
+      --radius:14px;
+    }
+    *{box-sizing:border-box}
+    body{margin:0; font-family:system-ui,-apple-system,Segoe UI,Roboto,Inter,Arial; background:linear-gradient(180deg,#0b1022,#0f172a 40%);}
+    .wrap{max-width:1100px; margin:32px auto; padding:0 16px}
+    header{display:flex; align-items:center; justify-content:space-between; margin-bottom:18px}
+    h1{color:var(--text); font-size:1.28rem; margin:0}
+    .card{background:rgba(17,24,39,.8); border:1px solid var(--border); border-radius:var(--radius); backdrop-filter: blur(6px);}
+    form{display:grid; grid-template-columns:1.4fr 1.6fr 1fr 1fr auto; gap:12px; padding:16px}
+    label{display:flex; flex-direction:column; gap:6px; color:var(--muted); font-size:.9rem}
+    input, select{background:#0b1220; color:var(--text); border:1px solid var(--border); border-radius:10px; padding:10px 12px; outline:none}
+    select[multiple]{height:150px}
+    input[readonly]{opacity:.85}
+    .hint{color:#94a3b8; font-size:.8rem; margin-top:6px}
+    .btn{border:0; padding:10px 14px; border-radius:10px; cursor:pointer; color:#0b1220; font-weight:600}
+    .btn-primary{background:var(--accent)}
+    .btn-secondary{background:#38bdf8; color:#041018}
+    .btn-danger{background:var(--danger); color:#fff}
+    .btn:disabled{opacity:.5; cursor:not-allowed}
+    .toolbar{display:flex; gap:8px; padding:12px 16px; border-top:1px dashed var(--border)}
+    .stats{display:grid; grid-template-columns:repeat(3,1fr); gap:12px; padding:16px}
+    .stat{background:#0b1220; border:1px solid var(--border); border-radius:12px; padding:14px}
+    .stat h3{margin:0 0 6px; color:var(--muted); font-size:.9rem; font-weight:600}
+    .stat p{margin:0; color:var(--text); font-size:1.06rem; font-weight:700}
+    table{width:100%; border-collapse:collapse; color:var(--text)}
+    thead th{position:sticky; top:0; background:#0d1426; text-align:left; font-size:.9rem; color:var(--muted); border-bottom:1px solid var(--border); padding:10px}
+    tbody td{border-bottom:1px solid var(--border); padding:10px; vertical-align:middle}
+    tbody tr:hover{background:rgba(255,255,255,.03)}
+    .pill{display:inline-flex; align-items:center; gap:6px; padding:6px 10px; border-radius:999px; font-weight:700; font-size:.82rem}
+    .paid{background:rgba(34,197,94,.12); color:#22c55e; border:1px solid rgba(34,197,94,.3)}
+    .unpaid{background:rgba(234,179,8,.12); color:#eab308; border:1px solid rgba(234,179,8,.3)}
+    .chips{display:flex; flex-wrap:wrap; gap:6px}
+    .chip{background:#0b1220; border:1px solid var(--border); border-radius:999px; padding:4px 10px; font-weight:700; letter-spacing:.5px}
+    .actions{display:flex; gap:8px}
+    .empty{color:var(--muted); text-align:center; padding:26px}
+    .table-wrap{overflow:auto; max-height:60vh}
+    footer{color:var(--muted); font-size:.85rem; text-align:center; padding:16px 0 40px}
+    .update-toast{position:fixed; left:50%; bottom:24px; transform:translateX(-50%); background:#111827; color:#e5e7eb; border:1px solid #1f2937; border-radius:999px; padding:10px 14px; display:none; gap:8px; align-items:center}
+    .update-toast button{border:0; border-radius:8px; padding:8px 10px; font-weight:700; cursor:pointer}
+    .update-toast .apply{background:#22c55e; color:#041018}
+    @media (max-width:980px){ form{grid-template-columns:1fr 1fr; grid-auto-rows:auto} .toolbar{flex-wrap:wrap} }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <h1>📒 ระบบบันทึกลูกหนี้ — หลายเลขได้ • เลขละ 25 ฟรังค์</h1>
+      <div style="display:flex; gap:8px;">
+        <button class="btn btn-secondary" id="exportBtn" title="บันทึกข้อมูลเป็นไฟล์ JSON">Export</button>
+        <button class="btn" id="checkUpdateBtn" title="ตรวจอัปเดตแอป">อัปเดตแอป</button>
+      </div>
+    </header>
+
+    <!-- ฟอร์ม -->
+    <section class="card">
+      <form id="debtorForm" autocomplete="off">
+        <label>
+          ชื่อลูกหนี้
+          <input type="text" id="name" placeholder="เช่น สมชาย ใจดี" required />
+        </label>
+
+        <label>
+          เลขที่ลูกหนี้ซื้อ (เลือกได้หลายเลข)
+          <select id="numbers" multiple required></select>
+          <div class="hint">บน iPhone: แตะเลือกรายการได้หลายเลข</div>
+        </label>
+
+        <label>
+          จำนวนเงิน (ฟรังค์)
+          <input type="number" id="amount" value="25" step="0.01" readonly />
+        </label>
+
+        <label>
+          สถานะ
+          <select id="status" required>
+            <option value="unpaid">ยังไม่จ่าย</option>
+            <option value="paid">จ่ายแล้ว</option>
+          </select>
+        </label>
+
+        <div style="display:flex; align-items:end; gap:8px">
+          <button class="btn btn-primary" id="saveBtn" type="submit">บันทึก</button>
+          <button class="btn" id="resetBtn" type="button">ล้างฟอร์ม</button>
+        </div>
+
+        <input type="hidden" id="editingId" />
+      </form>
+
+      <div class="toolbar">
+        <button class="btn" id="importBtn">Import</button>
+        <input type="file" id="importFile" accept="application/json" style="display:none" />
+        <div style="margin-left:auto; color:#94a3b8">หมายเหตุ: เลข 00–99 ห้ามซ้ำทั้งระบบ (กันอัตโนมัติ) • แอปรองรับออฟไลน์</div>
+      </div>
+    </section>
+
+    <!-- ค่าสถิติ -->
+    <section class="stats">
+      <div class="stat">
+        <h3>รวมทั้งหมด</h3>
+        <p><span id="sumCount">0</span> รายการ • CHF <span id="sumTotal">0.00</span></p>
+      </div>
+      <div class="stat">
+        <h3>จ่ายแล้ว</h3>
+        <p><span id="paidCount">0</span> รายการ • CHF <span id="paidTotal">0.00</span></p>
+      </div>
+      <div class="stat">
+        <h3>ยังไม่จ่าย</h3>
+        <p><span id="unpaidCount">0</span> รายการ • CHF <span id="unpaidTotal">0.00</span></p>
+      </div>
+    </section>
+
+    <!-- ตาราง -->
+    <section class="card">
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th style="width:220px">เลขที่ซื้อ</th>
+              <th>ชื่อลูกหนี้</th>
+              <th style="width:180px">จำนวนเลข × 25 = รวม (CHF)</th>
+              <th style="width:140px">สถานะ</th>
+              <th style="width:180px">จัดการ</th>
+            </tr>
+          </thead>
+          <tbody id="tableBody"></tbody>
+        </table>
+      </div>
+      <div class="empty" id="emptyState">ยังไม่มีข้อมูล เริ่มเพิ่มรายการด้านบนได้เลย</div>
+    </section>
+
+    <footer>บันทึกอัตโนมัติในเครื่อง (LocalStorage) • ทำงานออฟไลน์ (PWA) • เวอร์ชันแอป: <span id="appVersion">1.0.0</span></footer>
+  </div>
+
+  <!-- Toast แจ้งอัปเดต -->
+  <div class="update-toast" id="updateToast">
+    มีเวอร์ชันใหม่ พร้อมใช้งานแล้ว
+    <button class="apply" id="applyUpdateBtn">รีสตาร์ทเพื่ออัปเดต</button>
+  </div>
+
+  <script>
+    // ===== App Logic =====
+    const STORAGE_KEY = 'debtors.multinum.v1';
+    const PRICE_PER_NUMBER = 25;
+    const fmtCHF = (n)=> (Number(n)||0).toLocaleString('en-CH',{minimumFractionDigits:2, maximumFractionDigits:2});
+    const fmtNum = (n)=> String(n).padStart(2,'0');
+
+    const form = document.getElementById('debtorForm');
+    const nameEl = document.getElementById('name');
+    const numbersEl = document.getElementById('numbers');
+    const amountEl = document.getElementById('amount');
+    const statusEl = document.getElementById('status');
+    const editingIdEl = document.getElementById('editingId');
+    const tableBody = document.getElementById('tableBody');
+    const emptyState = document.getElementById('emptyState');
+    const sumCountEl = document.getElementById('sumCount');
+    const sumTotalEl = document.getElementById('sumTotal');
+    const paidCountEl = document.getElementById('paidCount');
+    const paidTotalEl = document.getElementById('paidTotal');
+    const unpaidCountEl = document.getElementById('unpaidCount');
+    const unpaidTotalEl = document.getElementById('unpaidTotal');
+    const exportBtn = document.getElementById('exportBtn');
+    const importBtn = document.getElementById('importBtn');
+    const importFile = document.getElementById('importFile');
+    const resetBtn = document.getElementById('resetBtn');
+
+    function loadData(){ try{ const raw=localStorage.getItem(STORAGE_KEY); return raw?JSON.parse(raw):[] }catch{ return [] } }
+    function saveData(rows){ localStorage.setItem(STORAGE_KEY, JSON.stringify(rows)); }
+    function nextId(){ return Math.random().toString(36).slice(2,10); }
+    function allNumbers(){ return Array.from({length:100}, (_,i)=> fmtNum(i)); }
+    function usedNumbers(exceptId=null){
+      const set=new Set(); for(const r of loadData()){ if(r.id===exceptId) continue; (r.numbers||[]).forEach(n=>set.add(fmtNum(n))); }
+      return set;
+    }
+    function getSelectedNumbers(){ return [...numbersEl.options].filter(o=>o.selected).map(o=>o.value); }
+    function updateAmount(){ amountEl.value = (getSelectedNumbers().length || 0) * PRICE_PER_NUMBER; }
+    function refreshNumberOptions(){
+      const exceptId = editingIdEl.value || null;
+      const used = usedNumbers(exceptId);
+      const current = getSelectedNumbers();
+      numbersEl.innerHTML='';
+      for(const num of allNumbers()){
+        const opt=document.createElement('option');
+        opt.value=num; opt.textContent=num;
+        const isCurrent=current.includes(num);
+        opt.disabled = !isCurrent && used.has(num);
+        if(isCurrent) opt.selected=true;
+        numbersEl.appendChild(opt);
+      }
+      updateAmount();
+    }
+    function computeTotals(rows){
+      const t={sumCount:0,sumTotal:0,paidCount:0,paidTotal:0,unpaidCount:0,unpaidTotal:0};
+      rows.forEach(r=>{
+        const amt=(r.numbers?.length||0)*PRICE_PER_NUMBER;
+        t.sumCount++; t.sumTotal+=amt;
+        if(r.status==='paid'){ t.paidCount++; t.paidTotal+=amt; } else { t.unpaidCount++; t.unpaidTotal+=amt; }
+      });
+      sumCountEl.textContent=t.sumCount; sumTotalEl.textContent=fmtCHF(t.sumTotal);
+      paidCountEl.textContent=t.paidCount; paidTotalEl.textContent=fmtCHF(t.paidTotal);
+      unpaidCountEl.textContent=t.unpaidCount; unpaidTotalEl.textContent=fmtCHF(t.unpaidTotal);
+    }
+    function renderTable(){
+      const rows=loadData().sort((a,b)=> (a.numbers?.[0]||'').localeCompare(b.numbers?.[0]||''));
+      tableBody.innerHTML=''; emptyState.style.display = rows.length? 'none':'block';
+      for(const r of rows){
+        const tr=document.createElement('tr');
+
+        const tdNums=document.createElement('td'); const chips=document.createElement('div'); chips.className='chips';
+        (r.numbers||[]).sort().forEach(n=>{ const s=document.createElement('span'); s.className='chip'; s.textContent=fmtNum(n); chips.appendChild(s); });
+        tdNums.appendChild(chips);
+
+        const tdName=document.createElement('td'); tdName.textContent=r.name;
+
+        const tdAmount=document.createElement('td'); const count=r.numbers?.length||0; const sum=count*PRICE_PER_NUMBER;
+        tdAmount.textContent=`${count} × 25 = CHF ${fmtCHF(sum)}`;
+
+        const tdStatus=document.createElement('td'); const pill=document.createElement('span');
+        pill.className='pill '+(r.status==='paid'?'paid':'unpaid'); pill.textContent=r.status==='paid'?'จ่ายแล้ว':'ยังไม่จ่าย'; tdStatus.appendChild(pill);
+
+        const tdActions=document.createElement('td'); tdActions.className='actions';
+        const eBtn=document.createElement('button'); eBtn.className='btn btn-secondary'; eBtn.textContent='แก้ไข'; eBtn.onclick=()=>startEdit(r.id);
+        const dBtn=document.createElement('button'); dBtn.className='btn btn-danger'; dBtn.textContent='ลบ';
+        dBtn.onclick=()=>{ if(confirm(`ลบรายการของ “${r.name}” ?`)){ const data=loadData().filter(x=>x.id!==r.id); saveData(data); refreshNumberOptions(); renderTable(); } };
+        tdActions.append(eBtn,dBtn);
+
+        tr.append(tdNums,tdName,tdAmount,tdStatus,tdActions);
+        tableBody.appendChild(tr);
+      }
+      computeTotals(rows);
+    }
+    function resetForm(){ form.reset(); editingIdEl.value=''; numbersEl.selectedIndex=-1; refreshNumberOptions(); updateAmount(); document.getElementById('saveBtn').textContent='บันทึก'; nameEl.focus(); }
+    function startEdit(id){
+      const rows=loadData(); const r=rows.find(x=>x.id===id); if(!r) return;
+      editingIdEl.value=r.id; nameEl.value=r.name; statusEl.value=r.status;
+      [...numbersEl.options].forEach(o=> o.selected=(r.numbers||[]).includes(o.value));
+      refreshNumberOptions(); updateAmount(); document.getElementById('saveBtn').textContent='อัปเดต'; nameEl.focus();
+    }
+    numbersEl.addEventListener('change', updateAmount);
+    form.addEventListener('submit', (e)=>{
+      e.preventDefault();
+      const id=editingIdEl.value||nextId(), name=nameEl.value.trim(), numbers=getSelectedNumbers().map(fmtNum), status=statusEl.value;
+      if(!name){ alert('กรอกชื่อลูกหนี้ก่อนนะ'); return; }
+      if(numbers.length===0){ alert('กรุณาเลือกอย่างน้อย 1 เลข'); return; }
+      const used=usedNumbers(editingIdEl.value||null); const conflict=numbers.find(n=>used.has(n));
+      if(conflict){ alert(`เลข ${conflict} ถูกใช้ไปแล้ว กรุณาเอาออกหรือเลือกเลขอื่น`); return; }
+      const rows=loadData(); const record={id,name,numbers,status}; const idx=rows.findIndex(r=>r.id===id);
+      if(idx>-1) rows[idx]=record; else rows.push(record);
+      saveData(rows); resetForm(); renderTable();
+    });
+    resetBtn.addEventListener('click', resetForm);
+    exportBtn.addEventListener('click', ()=>{
+      const blob=new Blob([JSON.stringify(loadData(),null,2)],{type:'application/json'});
+      const url=URL.createObjectURL(blob); const a=document.createElement('a'); a.href=url; a.download='debtors-export.json'; a.click(); URL.revokeObjectURL(url);
+    });
+    importBtn.addEventListener('click', ()=> importFile.click());
+    importFile.addEventListener('change', async ()=>{
+      const f=importFile.files[0]; if(!f) return;
+      try{
+        const raw=JSON.parse(await f.text()); if(!Array.isArray(raw)) throw new Error('รูปแบบไฟล์ไม่ถูกต้อง');
+        const used=new Set(); const cleaned=[];
+        for(const r of raw){
+          const nums=Array.from(new Set((r.numbers||[]).map(n=>String(n).padStart(2,'0')))).filter(n=>!used.has(n));
+          nums.forEach(n=>used.add(n));
+          if(nums.length===0) continue;
+          cleaned.push({id:r.id||nextId(), name:String(r.name||''), numbers:nums, status:(r.status==='paid'?'paid':'unpaid')});
+        }
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(cleaned)); resetForm(); renderTable(); alert('นำเข้าข้อมูลสำเร็จ');
+      }catch(err){ alert('นำเข้าไม่สำเร็จ: '+err.message); }
+      finally{ importFile.value=''; }
+    });
+
+    (function init(){ refreshNumberOptions(); updateAmount(); renderTable(); })();
+
+    // ===== PWA Register + Update flow =====
+    const APP_VERSION = '1.0.0';
+    document.getElementById('appVersion').textContent = APP_VERSION;
+
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', async () => {
+        try {
+          const reg = await navigator.serviceWorker.register('./service-worker.js', { scope: './' });
+          document.getElementById('checkUpdateBtn').addEventListener('click', ()=> reg.update());
+
+          function listenForWaiting(swReg){
+            if (!swReg) return;
+            if (swReg.waiting) showUpdateToast(swReg);
+            swReg.addEventListener('updatefound', () => {
+              const newSW = swReg.installing;
+              if (!newSW) return;
+              newSW.addEventListener('statechange', () => {
+                if (newSW.state === 'installed' && swReg.waiting) showUpdateToast(swReg);
+              });
+            });
+          }
+          listenForWaiting(reg);
+
+          navigator.serviceWorker.addEventListener('controllerchange', () => {
+            window.location.reload();
+          });
+        } catch (e) { console.error('SW registration failed', e); }
+      });
+    }
+
+    function showUpdateToast(reg){
+      const toast=document.getElementById('updateToast');
+      const btn=document.getElementById('applyUpdateBtn');
+      toast.style.display='flex';
+      btn.onclick=()=>{ reg.waiting.postMessage({type:'SKIP_WAITING'}); };
+    }
+  </script>
+</body>
+</html>
